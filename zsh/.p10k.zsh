@@ -114,6 +114,12 @@
     wifi                    # wifi speed
   )
 
+  # Apple Terminal reflows output on resize. Omit right-side segments to avoid
+  # stretching the first prompt line across the window.
+  if [[ ${TERM_PROGRAM:-} == Apple_Terminal ]]; then
+    POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=()
+  fi
+
   # Defines character set used by powerlevel10k. It's best to let `p10k configure` set it for you.
   typeset -g POWERLEVEL9K_MODE=nerdfont-v3
   # When set to `moderate`, some icons will have an extra space after them. This is meant to avoid
@@ -270,6 +276,9 @@
   # (see POWERLEVEL9K_DIR_MIN_COMMAND_COLUMNS and POWERLEVEL9K_DIR_MIN_COMMAND_COLUMNS_PCT below).
   # If set to `0`, directory will always be shortened to its minimum length.
   typeset -g POWERLEVEL9K_DIR_MAX_LENGTH=80
+  if [[ ${TERM_PROGRAM:-} == Apple_Terminal ]]; then
+    POWERLEVEL9K_DIR_MAX_LENGTH='35%'
+  fi
   # When `dir` segment is on the last prompt line, try to shorten it enough to leave at least this
   # many columns for typing commands.
   typeset -g POWERLEVEL9K_DIR_MIN_COMMAND_COLUMNS=40
