@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tsd-direct"
+dynamic = ["version"]
+description = "Probe and troubleshoot Tailscale peer connections from a terminal"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.scripts]
+tsd = "tsd:main"
+
+[tool.setuptools]
+py-modules = ["tsd"]
+
+[tool.setuptools.dynamic]
+version = {attr = "tsd.VERSION"}

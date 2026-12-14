@@ -28,3 +28,10 @@ Edit `~/.zshenv`; keep secrets in `~/.config/zsh/secrets.zsh`.
 - `CONDA_DEFAULT_START_ENV=name`: activate `name` in new interactive shells. Unset or empty uses `base`.
 - `PROXY_HOST`, `PROXY_HTTP_PORT`, `PROXY_SOCKS_PORT`: proxy endpoints. Use `proxy` to toggle; `proxy on`, `proxy off`, and `proxy status` are also available.
 - `evalcache-clear`: refresh cached tool initialization on the next shell startup.
+
+## Tailscale
+
+[tsd](tsd/README.md) is a standalone Python 3.9+ CLI for testing Tailscale
+direct connections. Run `tsd` to choose a peer, `tsd laptop` to probe once,
+or `tsd laptop --watch` to keep monitoring. Run `TSD_LANG=en tsd --help`
+for all options in English.
