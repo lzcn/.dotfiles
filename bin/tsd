@@ -66,7 +66,7 @@ def parse_pongs(output):
                 continue
             kind = "direct"
         match = re.search(r" in (\d+(?:\.\d+)?)(ns|µs|us|ms|s)\b", line)
-        yield kind, float(match[1]) * SCALE[match[2]] if match else None
+        yield kind, float(match[1]) * SCALE[match[2]] if match else None, endpoint
 
 
 def probe(cli, addr, verify=True):
@@ -81,18 +81,21 @@ def probe(cli, addr, verify=True):
         return rows
 
     rows = ping(5)
-    if any(kind == "direct" for kind, _ in rows):
+    if any(kind == "direct" for kind, _, _ in rows):
         if not verify:
-            return next(row for row in rows if row[0] == "direct")
+            route, ms, via = next(row for row in rows if row[0] == "direct")
+            return route, ms, via
         rows = ping(3, True)
-        hits = sum(kind == "direct" for kind, _ in rows)
+        hits = sum(kind == "direct" for kind, _, _ in rows)
         route = "direct" if hits >= 2 else "unstable" if hits else "relay"
     else:
         route = "relay"
     if not rows:
         route = "unreachable"
-    samples = [ms for kind, ms in rows if kind == route and ms is not None]
-    return route, round(sum(samples) / len(samples), 3) if samples else None
+    samples = [ms for kind, ms, _ in rows if kind == route and ms is not None]
+    wanted = route if route in ("direct", "relay") else "direct"
+    via = next((endpoint for kind, _, endpoint in rows if kind == wanted), None)
+    return route, round(sum(samples) / len(samples), 3) if samples else None, via
 
 
 def peer_name(peer):
@@ -169,15 +172,164 @@ def shorten(text, limit):
     return text + "…"
 
 
-def frame(source, target, label, tick=None, icon="🔹", columns=None):
-    if not terminal():
-        return f"{source} ─────▶ {target}  {label}"
-    columns = columns or shutil.get_terminal_size().columns - 1
+def local_icon():
+    return "🐧" if sys.platform.startswith("linux") else "💻"
+
+
+def status_style(label):
     styles = {"direct": ("✓", "1;32"), "relay": ("⇄", "1;33"),
               "unstable": ("≈", "1;33"), "unreachable": ("✕", "1;31"),
               "offline": ("○", "2"), "DERP": ("⇄", "1;33"), "peer-relay": ("⇄", "1;33")}
-    key = label.split()[0]
-    marker, color = styles.get(key, ("◈", "1;36"))
+    return styles.get(label.split()[0], ("◈", "1;36"))
+
+
+def parse_via(raw):
+    if not raw:
+        return None
+    lowered = raw.lower()
+    if lowered.startswith("derp"):
+        code = raw[raw.find("(") + 1:raw.rfind(")")] if "(" in raw and ")" in raw else raw
+        return "relay", "📡", "DERP " + code
+    if lowered.startswith(("peer-relay", "peer relay", "relay")):
+        name = raw[raw.find("(") + 1:raw.rfind(")")] if "(" in raw and ")" in raw else "relay"
+        return "relay", "🔀", "peer-relay" if name == "relay" else "peer-relay " + name
+    try:
+        host, port = raw.rsplit(":", 1)
+        ip = ipaddress.ip_address(host.strip("[]"))
+        if not port.isdecimal():
+            raise ValueError
+    except ValueError:
+        return "direct", "🌐", raw
+    icon = "🏠" if ip.is_private or ip.is_link_local or ip.is_loopback else "🌐"
+    return "direct", icon, raw
+
+
+def endpoint_hop(peer, route, via):
+    if route == "unreachable":
+        return "✕", "no response"
+    parsed = parse_via(via)
+    if parsed:
+        return parsed[1], parsed[2]
+    if route == "direct" and peer.get("CurAddr"):
+        return endpoint_hop(peer, route, peer["CurAddr"])
+    if peer.get("PeerRelay"):
+        return "🔀", "peer-relay " + str(peer["PeerRelay"])
+    if peer.get("Relay"):
+        return "📡", "DERP " + str(peer["Relay"])
+    return "◈", "unknown"
+
+
+def human_bytes(value):
+    amount = float(value or 0)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if amount < 1024 or unit == "TB":
+            return f"{int(amount)} B" if unit == "B" else f"{amount:.1f} {unit}"
+        amount /= 1024
+
+
+def relative_time(value):
+    if not value or value.startswith("0001-01-01"):
+        return None
+    try:
+        when = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if when.tzinfo is None:
+            when = when.astimezone()
+        seconds = max(0, int((datetime.now(when.tzinfo) - when).total_seconds()))
+    except (TypeError, ValueError):
+        return None
+    if seconds < 60:
+        return f"{seconds}s ago"
+    if seconds < 3600:
+        return f"{seconds // 60}m ago"
+    if seconds < 86400:
+        return f"{seconds // 3600}h ago"
+    return f"{seconds // 86400}d ago"
+
+
+def route_details(peer, addr, route):
+    parts = []
+    if addr:
+        parts.append("📍 " + addr)
+    handshake = relative_time(peer.get("LastHandshake"))
+    if handshake:
+        parts.append("🕒 " + handshake)
+    rx, tx = peer.get("RxBytes") or 0, peer.get("TxBytes") or 0
+    if rx or tx:
+        parts.append(f"📊 ↓ {human_bytes(rx)} ↑ {human_bytes(tx)}")
+    relay = peer.get("Relay")
+    if relay and route != "relay":
+        parts.append("📡 DERP " + str(relay))
+    if peer.get("PeerRelay"):
+        parts.append("🔀 peer-relay " + str(peer["PeerRelay"]))
+    return parts
+
+
+def shorten_middle(text, limit):
+    if width(text) <= limit:
+        return text
+    if limit <= 1:
+        return "…"
+    budget = limit - 1
+    left_budget = budget // 2
+    right_budget = budget - left_budget
+    prefix = []
+    for char in text:
+        if width("".join(prefix) + char) > left_budget:
+            break
+        prefix.append(char)
+    suffix = []
+    for char in reversed(text):
+        if width("".join(suffix) + char) > right_budget:
+            break
+        suffix.append(char)
+    suffix.reverse()
+    while len(prefix) + len(suffix) > len(text):
+        suffix.pop(0)
+    return "".join(prefix) + "…" + "".join(suffix)
+
+
+def path_line(source, target, label, source_icon, target_icon, hop, columns=None):
+    columns = columns or shutil.get_terminal_size().columns - 1
+    marker, color = status_style(label)
+    badge = marker + " " + label
+    arrow = " ──▶ "
+    texts = [source_icon + " " + source, hop[0] + " " + hop[1], target_icon + " " + target]
+    budget = columns - width(badge) - width(arrow) * 2 - 2
+    if budget < 6:
+        return paint(shorten(badge + " · " + target, max(1, columns)), color)
+    widths = [width(texts[0]), width(texts[1]), width(texts[2])]
+    if sum(widths) > budget:
+        if widths[0] + widths[2] + 8 <= budget:
+            widths[1] = budget - widths[0] - widths[2]
+        else:
+            widths[1] = 8
+            while sum(widths) > budget:
+                choices = [i for i in (0, 2) if widths[i] > 6]
+                if not choices:
+                    choices = [i for i in range(3) if widths[i] > 2]
+                if not choices:
+                    break
+                index = max(choices, key=lambda i: widths[i])
+                widths[index] -= 1
+            widths[1] = max(2, budget - widths[0] - widths[2])
+    if sum(widths) > budget:
+        return paint(shorten(badge + " · " + hop[1] + " · " + target, max(1, columns)), color)
+    hop_icon = hop[0] + " "
+    if widths[1] > width(hop_icon):
+        middle = hop_icon + shorten_middle(hop[1], widths[1] - width(hop_icon))
+    else:
+        middle = shorten(texts[1], widths[1])
+    texts = [shorten(texts[0], widths[0]), middle, shorten(texts[2], widths[2])]
+    link = paint(" ──", "2") + paint("▶", color)
+    return (paint(texts[0], "1") + link + " " + paint(texts[1], "1") +
+            link + " " + paint(texts[2], "1") + "  " + paint(badge, color))
+
+
+def frame(source, target, label, tick=None, icon="🔹", columns=None):
+    if not terminal():
+        return f"{source} ───▶ {target}  {label}"
+    columns = columns or shutil.get_terminal_size().columns - 1
+    marker, color = status_style(label)
     badge = marker + " " + label
     icons = columns >= width(badge) + 34
     budget = (columns - width(badge) - 12 - 6 * icons) // 2
@@ -185,10 +337,10 @@ def frame(source, target, label, tick=None, icon="🔹", columns=None):
         return paint(shorten(badge + " · " + target, max(1, columns)), color)
     left, right = shorten(source, budget), shorten(target, budget)
     if icons:
-        left, right = ("🐧 " if sys.platform.startswith("linux") else "💻 ") + left, icon + " " + right
+        left, right = local_icon() + " " + left, icon + " " + right
     size = min(32, columns - width(left + right + badge) - 5)
     if tick is None:
-        track = paint(("┄" if marker == "⇄" else "─") * size, color)
+        track = paint(("┄" if marker == "⇄" else "─") * size, "2")
     else:
         pos = tick % size
         tail = "··━"[max(0, 3 - pos):]
@@ -219,6 +371,18 @@ def animation(enabled, source, target, label, icon="🔹"):
         stop.set()
         worker.join()
         print("\r\033[2K", end="", flush=True)
+
+
+def print_route(source, target, route, ms, via, peer, addr, target_icon):
+    label = route + (f" {ms:g} ms" if ms is not None else "")
+    hop = endpoint_hop(peer, route, via)
+    if not terminal():
+        print(f"{source} ──▶ {hop[1]} ──▶ {target}  {label}", flush=True)
+        return
+    print(path_line(source, target, label, local_icon(), target_icon, hop), flush=True)
+    details = route_details(peer, addr, route)
+    if details:
+        print(paint("  " + " · ".join(details), "2"), flush=True)
 
 
 def arguments(argv):
@@ -323,12 +487,30 @@ def dashboard_rows(peers, selected, source, label, tick, watching, digits):
     if roomy:
         rows.append("")
     peer = peers[selected] if peers else None
+    state_kind = "offline"
     if peer:
         name = peer_name(peer)
-        route = frame(source, name, label, tick, device(peer), columns=space)
+        state_kind = peer_state(peer)[0]
+        if tick is None:
+            if state_kind == "offline":
+                hop = ("○", "offline")
+            elif state_kind in ("direct", "relay", "unstable", "unreachable"):
+                hop = endpoint_hop(peer, state_kind, peer.get("_via"))
+            else:
+                cached = "direct" if peer.get("CurAddr") and not peer.get("PeerRelay") else "relay"
+                hop = endpoint_hop(peer, cached, None)
+            route = path_line(source, name, label, local_icon(), device(peer), hop, columns=space)
+        else:
+            route = frame(source, name, label, tick, device(peer), columns=space)
     else:
         route = paint(shorten(label, space))
     rows.append(route)
+    if roomy and peer:
+        detail_route = state_kind if state_kind in ("direct", "relay", "unstable", "unreachable") else (
+            "direct" if peer.get("CurAddr") and not peer.get("PeerRelay") else "relay")
+        details = route_details(peer, next(iter(addresses(peer)), ""), detail_route)
+        if details:
+            rows.append(paint(shorten("  " + " · ".join(details), space), "2"))
     if roomy:
         rows.append("")
     rows.append(rule)
@@ -443,14 +625,16 @@ def dashboard(cli, args):
                         label = peer_state(peers[selected])[1]
                     initial = False
                 elif kind == "probe":
-                    path, ms = result
-                    label = path + (f"  {ms:g} ms" if ms is not None else "")
+                    path, ms, via = result
+                    label = path + (f" {ms:g} ms" if ms is not None else "")
                     peers[selected]["_probe"] = (path, label)
+                    peers[selected]["_via"] = via
                     next_probe = now + 2
                 else:
                     watching = False
                     if peers and kind == "error":
                         peers[selected]["_probe"] = ("unreachable", "Probe failed")
+                        peers[selected]["_via"] = None
                     label = shorten(result, 50) or "Probe failed"
             if watching and not busy and now >= next_probe:
                 launch()
@@ -467,8 +651,16 @@ def dashboard(cli, args):
             if not select.select([fd], [], [], .07 if busy else .15)[0]:
                 continue
             key = os.read(fd, 1)
-            if key == b"\x1b" and select.select([fd], [], [], .05)[0]:
-                key += os.read(fd, 2)
+            if key == b"\x1b":
+                sequence = key
+                while select.select([fd], [], [], .25)[0]:
+                    nxt = os.read(fd, 1)
+                    sequence += nxt
+                    complete = (len(sequence) >= 3 and sequence[1:2] in (b"[", b"O")
+                                and (nxt.isalpha() or nxt == b"~"))
+                    if complete or len(sequence) >= 6:
+                        break
+                key = sequence
             if key in (b"", b"q", b"Q", b"\x04", b"\x1b"):
                 return 0
             if key == b"w" and watching:
@@ -479,8 +671,10 @@ def dashboard(cli, args):
                 watching, digits = False, ""
                 launch(True)
             elif peers:
-                if key in (b"\x1b[A", b"k", b"\x1b[B", b"j"):
-                    selected = (selected + (-1 if key in (b"\x1b[A", b"k") else 1)) % len(peers)
+                up = key in (b"\x1b[A", b"\x1bOA", b"k")
+                down = key in (b"\x1b[B", b"\x1bOB", b"j")
+                if up or down:
+                    selected = (selected + (1 if down else -1)) % len(peers)
                 elif key.isdigit():
                     digits = (digits + key.decode())[-6:]
                     if 1 <= int(digits) <= len(peers):
@@ -532,7 +726,8 @@ def execute(args):
     source = (status.get("Self") or {}).get("HostName") or "local"
     target = peer_name(peer)
     icon = device(peer)
-    report = dict(target=args.target, peer=target, address=addr, started=timestamp)
+    report = dict(target=args.target, peer=target, address=addr, started=timestamp,
+                  derp=peer.get("Relay") or None, peer_relay=peer.get("PeerRelay") or None)
     if not peer.get("Online"):
         raise Error("Peer offline · " + target)
     if not addr:
@@ -545,11 +740,13 @@ def execute(args):
     def measure(label):
         with animation(animate, source, target, label, icon):
             verify = args.check or args.json or args.watch
-            route, ms = probe(cli, addr, verify=verify)
-        result = route + (f"  {ms:g} ms" if ms is not None else "")
+            route, ms, via = probe(cli, addr, verify=verify)
+        result = route + (f" {ms:g} ms" if ms is not None else "")
         report.update(final_route=route, latency_ms=ms, ok=route == "direct")
+        if via:
+            report["via"] = via
         if not args.json and (not args.watch or not animate or not terminal()):
-            print(frame(source, target, result, icon=icon), flush=True)
+            print_route(source, target, route, ms, via, peer, addr, icon)
         return route, result
 
     route, label = measure("Probing")
