@@ -14,14 +14,9 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import datetime
 
-VERSION = "4.5.0"
+VERSION = "4.6.0"
 APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 SCALE = {"ns": 1e-6, "µs": 1e-3, "us": 1e-3, "ms": 1, "s": 1000}
-LABELS = {"direct": "直连", "relay": "中继", "unstable": "不稳定", "unreachable": "无应答"}
-
-
-def tr(zh, en):
-    return en if os.getenv("TSD_LANG", "zh").lower().startswith("en") else zh
 
 
 class Error(Exception):
@@ -35,7 +30,7 @@ def run(cmd, timeout=20):
                                 env=dict(os.environ, LC_ALL="C", LANG="C", TERM="dumb"))
         return result.returncode, result.stdout.strip(), result.stderr.strip()
     except subprocess.TimeoutExpired:
-        return 124, "", tr("命令超时", "Command timed out")
+        return 124, "", "Command timed out"
     except OSError as exc:
         return 127, "", str(exc)
 
@@ -51,7 +46,7 @@ def read_json(cmd, optional=False):
             pass
     if optional:
         return {}
-    raise Error(err or tr("无法读取 Tailscale 状态，请检查安装和登录", "Check Tailscale installation and login"))
+    raise Error(err or "Check Tailscale installation and login")
 
 
 def parse_pongs(output):
@@ -74,7 +69,7 @@ def parse_pongs(output):
         yield kind, float(match[1]) * SCALE[match[2]] if match else None
 
 
-def probe(cli, addr, count, verify=True):
+def probe(cli, addr, verify=True):
     def ping(n, confirm=False):
         cmd = [cli, "ping", "--c", str(n), "--timeout", "2s"]
         if confirm:
@@ -82,10 +77,10 @@ def probe(cli, addr, count, verify=True):
         code, out, err = run(cmd + [addr], n * 3 + 8)
         rows = list(parse_pongs(out))
         if not rows and (code and err or "pong from " in out):
-            raise Error(err or tr("无法识别 ping 路径", "Unrecognized ping path"))
+            raise Error(err or "Unrecognized ping path")
         return rows
 
-    rows = ping(count)
+    rows = ping(5)
     if any(kind == "direct" for kind, _ in rows):
         if not verify:
             return next(row for row in rows if row[0] == "direct")
@@ -125,10 +120,10 @@ def find_peer(peers, target):
             groups[2].append(peer)
     for group in groups:
         if len(group) > 1:
-            raise Error(tr("名称重复，请指定 IP", "Ambiguous name, use an IP"))
+            raise Error("Ambiguous name, use an IP")
         if group:
             return group[0], key if key in addresses(group[0]) else next(iter(addresses(group[0])), None)
-    raise Error(tr("找不到节点，请运行 tsd --list", "Peer not found, run tsd --list"))
+    raise Error("Peer not found, run tsd --list")
 
 
 def terminal():
@@ -182,7 +177,6 @@ def frame(source, target, label, tick=None, icon="🔹", columns=None):
               "unstable": ("≈", "1;33"), "unreachable": ("✕", "1;31"),
               "offline": ("○", "2"), "DERP": ("⇄", "1;33"), "peer-relay": ("⇄", "1;33")}
     key = label.split()[0]
-    key = next((k for k, v in LABELS.items() if key == v), key)
     marker, color = styles.get(key, ("◈", "1;36"))
     badge = marker + " " + label
     icons = columns >= width(badge) + 34
@@ -228,38 +222,20 @@ def animation(enabled, source, target, label, icon="🔹"):
 
 
 def arguments(argv):
-    parser = argparse.ArgumentParser(prog="tsd", description=tr(
-        "探测并复核 Tailscale 直连。留空选节点。", "Probe a Tailscale path. Omit the target to choose a peer."))
+    parser = argparse.ArgumentParser(
+        prog="tsd", description="Probe a Tailscale path. Omit the target to choose a peer.")
     parser.add_argument("--version", action="version", version="tsd " + VERSION)
-    parser.add_argument("target", nargs="?", help=tr("节点名、MagicDNS 或 IP", "Peer name, MagicDNS or IP"))
+    parser.add_argument("target", nargs="?", help="Peer name, MagicDNS or IP")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--list", action="store_true", help=tr("列出节点", "List peers"))
-    mode.add_argument("--watch", action="store_true", help=tr("持续探测，Ctrl-C 退出", "Repeat until Ctrl-C"))
-    mode.add_argument("--map", action="store_true", help=tr("显示路径快照", "Show cached path"))
-    mode.add_argument("--check", action="store_true", help=tr("检查网络和路径", "Run network diagnostics"))
-    mode.add_argument("--fix", action="store_true", help=tr("尝试本机修复", "Try local repairs"))
-    mode.add_argument("--force", action="store_true", help=tr("忽略 UDP 诊断尝试修复", "Try repairs even if UDP is blocked"))
-    remote = parser.add_mutually_exclusive_group()
-    remote.add_argument("--remote", action="store_true", help=tr("修复时也通过 SSH 操作对端", "Also repair peer over SSH"))
-    remote.add_argument("--local", action="store_true", help=argparse.SUPPRESS)
-    restart = parser.add_mutually_exclusive_group()
-    restart.add_argument("--reconnect", action="store_true", help=tr("允许最后断开并重连本机", "Allow local down/up as last resort"))
-    restart.add_argument("--no-reconnect", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("-c", "--count", type=int, default=5, help=tr("首次探测次数上限 (1–30)", "Initial ping limit (1–30)"))
-    parser.add_argument("--json", action="store_true", help=tr("输出 JSON", "Print JSON"))
-    parser.add_argument("-v", "--verbose", action="store_true", help=tr("显示网络详情", "Show network details"))
-    parser.add_argument("--no-animation", action="store_true", help=tr("关闭动画", "Disable animation"))
-    parser.add_argument("--inline", action="store_true", help=tr("在命令行显示，不进入全屏", "Run without the full-screen UI"))
+    mode.add_argument("--list", action="store_true", help="List peers")
+    mode.add_argument("--watch", action="store_true", help="Repeat until Ctrl-C")
+    mode.add_argument("--check", action="store_true", help="Run network diagnostics")
+    parser.add_argument("--json", action="store_true", help="Print JSON")
     args = parser.parse_args(argv)
-    args.fix = args.fix or args.force
-    if not 1 <= args.count <= 30:
-        parser.error("--count 1–30")
-    if (args.remote or args.reconnect) and not args.fix:
-        parser.error(tr("请同时指定 --fix", "Use --fix with repair options"))
     if args.list and args.target:
-        parser.error(tr("--list 不接受目标参数", "--list takes no target"))
-    if args.json and (args.watch or args.fix):
-        parser.error(tr("--json 不支持持续探测或修复", "--json cannot watch or repair"))
+        parser.error("--list takes no target")
+    if args.json and args.watch:
+        parser.error("--json cannot watch")
     return args
 
 
@@ -271,11 +247,11 @@ def choose(peers, args):
     columns = shutil.get_terminal_size().columns - 1
     if terminal():
         count = sum(item["online"] for item in items)
-        heading("🌐", tr("Tailscale 节点", "Tailscale peers"), f"{count}/{len(items)} " + tr("在线", "online"))
+        heading("🌐", "Tailscale peers", f"{count}/{len(items)} online")
     names = max((width(item["name"]) for item in items), default=0)
     name_size = min(max(12, names), max(6, columns - 35), 28)
     for index, item in enumerate(items, 1):
-        state = tr("在线", "online") if item["online"] else tr("离线", "offline")
+        state = "online" if item["online"] else "offline"
         if not terminal():
             print(f"{index:2}  {state}  {item['name']}  {', '.join(item['ips'])}")
             continue
@@ -287,52 +263,22 @@ def choose(peers, args):
         row += "  " + paint(dot + state, color)
         room = columns - width(prefix + dot + state) - size - 5
         ips = ", ".join(item["ips"])
-        if width(ips) > room and not args.verbose:
+        if width(ips) > room:
             ips = next(iter(item["ips"]), "")
         if ips and width(ips) <= room:
             row += "   " + paint(ips, "2")
         print(row)
-        if args.verbose and width(ips) > room:
-            for ip in item["ips"]:
-                print(paint("        " + ip, "2"))
     if not items:
-        print(tr("没有可用节点", "No peers found"))
+        print("No peers found")
     if args.list:
         return None
     if not items:
-        raise Error(tr("请指定节点", "Specify a peer"))
-    value = input(paint(tr("  › 输入编号或节点名  ", "  › Peer number or name  "))).strip()
+        raise Error("Specify a peer")
+    value = input(paint("  › Peer number or name  ")).strip()
     if value.isdecimal() and len(value) <= 9 and 1 <= int(value) <= len(items):
         item = items[int(value)-1]
         return next(iter(item["ips"]), item["name"])
     return value
-
-
-def repair(cli, addr, args):
-    def act(cmd):
-        code, _, err = run(cmd)
-        print("  " + " ".join(cmd[1:] if cmd[0] == cli else cmd[-1:]),
-              "✓" if not code else "✗ " + (err or str(code)))
-        return not code
-
-    for stage in ("restun", "rebind"):
-        act([cli, "debug", stage])
-        if stage == "rebind":
-            act([cli, "debug", "restun"])
-        if args.remote:
-            cmd = "tailscale debug " + stage
-            if stage == "rebind":
-                cmd += " && tailscale debug restun"
-            act(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
-                 "-o", "StrictHostKeyChecking=yes", addr, cmd])
-        yield stage
-    if args.reconnect:
-        try:
-            act([cli, "down"])
-        finally:
-            if not act([cli, "up"]) and not act([cli, "up"]):
-                raise Error(tr("请手动运行 tailscale up", "Run tailscale up manually"))
-        yield "reconnect"
 
 
 @contextmanager
@@ -353,12 +299,12 @@ def screen():
 
 def peer_state(peer):
     if not peer.get("Online"):
-        return "offline", tr("离线", "offline")
+        return "offline", "offline"
     if "_probe" in peer:
         return peer["_probe"]
     if peer.get("CurAddr") and not peer.get("PeerRelay"):
-        return "direct", tr("直连", "direct")
-    return "online", tr("在线", "online")
+        return "direct", "direct"
+    return "online", "online"
 
 
 def dashboard_rows(peers, selected, source, label, tick, watching, digits):
@@ -366,10 +312,10 @@ def dashboard_rows(peers, selected, source, label, tick, watching, digits):
     margin = 3 if cols >= 60 else 1
     space = max(1, min(96, cols - 2 * margin - 1))
     if height < 10 or space < 24:
-        return [shorten(tr("请放大窗口 · q 退出", "Resize window · q quit"), space)]
+        return [shorten("Resize window · q quit", space)]
     roomy = height >= 19
     online = sum(bool(peer.get("Online")) for peer in peers)
-    count = f"{online}/{len(peers)} " + tr("在线", "online")
+    count = f"{online}/{len(peers)} online"
     title = "◈  tsd" + ("   /   Tailscale" if space >= 44 else "")
     rule = paint("─" * space, "2")
     rows = []
@@ -388,14 +334,13 @@ def dashboard_rows(peers, selected, source, label, tick, watching, digits):
     rows.append(rule)
     if roomy:
         rows.append("")
-    footer = tr("↑↓ 选择    Enter 探测    w 监测    r 刷新    q 退出",
-                "↑↓ Select    Enter Probe    w Watch    r Refresh    q Quit")
+    footer = "↑↓ Select    Enter Probe    w Watch    r Refresh    q Quit"
     if watching:
-        footer = tr("◉ 监测中    w 停止    q 退出", "◉ Watching    w Stop    q Quit")
+        footer = "◉ Watching    w Stop    q Quit"
     if width(footer) > space:
         footer = "↑↓  Enter  w  r  q"
     if digits:
-        footer = tr("选择节点  ›  ", "Select  ›  ") + digits
+        footer = "Select  ›  " + digits
     available = height - len(rows) - 3
     stride = 2 if roomy else 1
     page = max(1, (available + stride - 1) // stride)
@@ -442,30 +387,30 @@ def dashboard(cli, args):
         if busy:
             return
         if refresh:
-            label = tr("读取节点", "Loading peers")
+            label = "Loading peers"
         else:
             if not peers:
                 return
             peer = peers[selected]
             if not peer.get("Online") or not addresses(peer):
-                label = tr("离线", "offline")
+                label = "offline"
                 return
             addr = preferred if preferred in addresses(peer) else addresses(peer)[0]
             try:
                 ipaddress.ip_address(addr)
             except ValueError:
-                raise Error(tr("节点地址无效", "Invalid peer IP"))
-            label = tr("尝试直连", "Probing")
+                raise Error("Invalid peer IP")
+            label = "Probing"
 
         def task():
             try:
                 if refresh:
                     status = read_json([cli, "status", "--json"])
                     if status.get("BackendState") != "Running":
-                        raise Error(tr("Tailscale 未连接", "Tailscale is not connected"))
+                        raise Error("Tailscale is not connected")
                     replies.put(("status", status))
                 else:
-                    replies.put(("probe", probe(cli, addr, args.count)))
+                    replies.put(("probe", probe(cli, addr)))
             except Exception as exc:
                 replies.put(("refresh_error" if refresh else "error", str(exc)))
 
@@ -481,12 +426,12 @@ def dashboard(cli, args):
                 kind, result = replies.get()
                 busy = False
                 if kind == "status":
-                    source = (result.get("Self") or {}).get("HostName") or tr("本机", "local")
+                    source = (result.get("Self") or {}).get("HostName") or "local"
                     prior = next(iter(addresses(peers[selected])), None) if peers else None
                     peers = sorted((result.get("Peer") or {}).values(),
                                    key=lambda p: (not p.get("Online"), peer_name(p)))
                     selected = 0
-                    label = tr("待探测", "Ready") if peers else tr("没有可用节点", "No peers")
+                    label = "Ready" if peers else "No peers"
                     if initial and args.target:
                         chosen, preferred = find_peer(peers, args.target)
                         selected = peers.index(chosen)
@@ -499,17 +444,17 @@ def dashboard(cli, args):
                     initial = False
                 elif kind == "probe":
                     path, ms = result
-                    label = tr(LABELS[path], path) + (f"  {ms:g} ms" if ms is not None else "")
+                    label = path + (f"  {ms:g} ms" if ms is not None else "")
                     peers[selected]["_probe"] = (path, label)
                     next_probe = now + 2
                 else:
                     watching = False
                     if peers and kind == "error":
-                        peers[selected]["_probe"] = ("unreachable", tr("探测失败", "Probe failed"))
-                    label = shorten(result, 50) or tr("探测失败", "Probe failed")
+                        peers[selected]["_probe"] = ("unreachable", "Probe failed")
+                    label = shorten(result, 50) or "Probe failed"
             if watching and not busy and now >= next_probe:
                 launch()
-            tick = int(now / .07) if busy and not args.no_animation else None
+            tick = int(now / .07) if busy else None
             rows = dashboard_rows(peers, selected, source, label, tick, watching, digits)
             clear = len(rows) != len(previous)
             output = "\033[H\033[2J" if clear else ""
@@ -560,111 +505,93 @@ def dashboard(cli, args):
 def execute(args):
     cli = os.getenv("TSD_CLI") or (APP if os.path.isfile(APP) else shutil.which("tailscale"))
     if not cli:
-        raise Error(tr("找不到 tailscale，请安装或设置 TSD_CLI", "Install tailscale or set TSD_CLI"))
+        raise Error("Install tailscale or set TSD_CLI")
     if (terminal() and sys.stdin.isatty() and os.name == "posix" and
             (bool(args.target) == args.watch) and
-            not any((args.list, args.fix, args.map, args.check,
-                     args.json, args.verbose, args.inline))):
+            not any((args.list, args.check, args.json))):
         return dashboard(cli, args)
     started = time.monotonic()
     timestamp = datetime.now().astimezone().isoformat(timespec="seconds")
-    animate = not args.json and not args.no_animation
-    with animation(animate, tr("本机", "local"), args.target or "Tailscale", tr("读取节点", "Loading")):
+    animate = not args.json
+    with animation(animate, "local", args.target or "Tailscale", "Loading"):
         status = read_json([cli, "status", "--json"])
     if status.get("BackendState") != "Running":
-        raise Error(tr("Tailscale 未连接", "Tailscale is not connected"))
+        raise Error("Tailscale is not connected")
     peers = sorted((status.get("Peer") or {}).values(), key=lambda p: (not p.get("Online"), peer_name(p)))
     if not args.target:
         if not args.list and (args.json or not sys.stdin.isatty() or not sys.stdout.isatty()):
-            if not (args.json or args.fix or args.watch or args.map or args.check):
+            if not (args.json or args.watch or args.check):
                 args.list = True
                 choose(peers, args)
                 return 0
-            raise Error(tr("请指定节点", "Specify a peer"))
+            raise Error("Specify a peer")
         args.target = choose(peers, args)
         if args.target is None:
             return 0
     peer, addr = find_peer(peers, args.target)
-    source = (status.get("Self") or {}).get("HostName") or tr("本机", "local")
+    source = (status.get("Self") or {}).get("HostName") or "local"
     target = peer_name(peer)
     icon = device(peer)
-    report = dict(target=args.target, peer=target, address=addr, started=timestamp, actions=[])
-    if args.map:
-        path = "offline" if not peer.get("Online") else (
-            "direct " + peer["CurAddr"] if peer.get("CurAddr") else
-            "peer-relay " + peer["PeerRelay"] if peer.get("PeerRelay") else
-            "DERP " + peer["Relay"] if peer.get("Relay") else "unknown")
-        print(json.dumps(dict(report, path=path), ensure_ascii=False) if args.json else frame(source, target, path, icon=icon))
-        return 0
+    report = dict(target=args.target, peer=target, address=addr, started=timestamp)
     if not peer.get("Online"):
-        raise Error(tr("节点不在线", "Peer offline") + " · " + target)
+        raise Error("Peer offline · " + target)
     if not addr:
-        raise Error(tr("节点没有地址", "Peer has no address"))
+        raise Error("Peer has no address")
     try:
         ipaddress.ip_address(addr)
     except ValueError:
-        raise Error(tr("节点地址无效", "Invalid peer IP"))
+        raise Error("Invalid peer IP")
 
     def measure(label):
         with animation(animate, source, target, label, icon):
-            verify = args.check or args.json or args.verbose or args.fix or args.watch
-            route, ms = probe(cli, addr, args.count, verify=verify)
-        result = tr(LABELS[route], route) + (f"  {ms:g} ms" if ms is not None else "")
+            verify = args.check or args.json or args.watch
+            route, ms = probe(cli, addr, verify=verify)
+        result = route + (f"  {ms:g} ms" if ms is not None else "")
         report.update(final_route=route, latency_ms=ms, ok=route == "direct")
         if not args.json and (not args.watch or not animate or not terminal()):
             print(frame(source, target, result, icon=icon), flush=True)
         return route, result
 
-    route, label = measure(tr("尝试直连", "Probing"))
+    route, label = measure("Probing")
     report["initial_route"] = route
     while args.watch:
         with animation(animate, source, target, label, icon):
             time.sleep(2)
         route, label = measure(label)
 
-    if args.check or args.verbose or args.json or (args.fix and route != "direct"):
+    if args.check or args.json:
         with animation(animate, source, target, "netcheck", icon):
             net = read_json([cli, "netcheck", "--format", "json"], optional=True)
         report["network"] = {k: net[k] for k in ("UDP", "IPv4", "IPv6", "MappingVariesByDestIP",
                                                 "UPnP", "PMP", "PCP", "PreferredDERP") if k in net}
-        report["fixable"] = net.get("UDP") is not False
         if route == "direct":
-            verdict = tr("已确认直连", "Direct path confirmed")
-        elif not report["fixable"]:
-            verdict = tr("UDP 不可用，请检查本机网络或防火墙", "UDP unavailable, check network or firewall")
+            verdict = "Direct path confirmed"
+        elif net.get("UDP") is False:
+            verdict = "UDP unavailable, check network or firewall"
         elif net.get("MappingVariesByDestIP"):
-            verdict = tr("端口映射随目标变化，直连可能受限", "Destination-dependent NAT may limit direct paths")
+            verdict = "Destination-dependent NAT may limit direct paths"
         elif not net:
-            verdict = tr("无法获取网络报告", "Network report unavailable")
+            verdict = "Network report unavailable"
         else:
-            verdict = tr("未确认直连，请检查两端的 UDP 连通性", "Direct path unconfirmed, check UDP on both peers")
+            verdict = "Direct path unconfirmed, check UDP on both peers"
         report["verdict"] = verdict
         if not args.json:
             if terminal():
-                heading("🔎", tr("网络诊断", "Network diagnostics"), addr)
-                print(paint("  ✓ " if route == "direct" else "  ⚠ ", "32" if route == "direct" else "33") + verdict)
-                if args.verbose:
-                    for keys, symbol in [(("UDP", "IPv4", "IPv6"), "🌐"), (("UPnP", "PMP", "PCP"), "🔌")]:
-                        values = []
-                        for key in keys:
-                            value = net.get(key)
-                            mark = "✓" if value is True else "✕" if value is False else "?"
-                            values.append(key + " " + paint(mark, "32" if value else "33"))
-                        print("  " + symbol + "  " + "   ".join(values))
-                    mapping = net.get("MappingVariesByDestIP")
-                    detail = tr("随目标变化", "varies") if mapping else tr("稳定", "stable") if mapping is False else "?"
-                    print(f"  🧭  NAT {detail}   DERP {net.get('PreferredDERP') or '—'}")
+                heading("🔎", "Network diagnostics", addr)
+                print(paint("  ✓ " if route == "direct" else "  ⚠ ",
+                            "32" if route == "direct" else "33") + verdict)
+                for keys, symbol in [(("UDP", "IPv4", "IPv6"), "🌐"), (("UPnP", "PMP", "PCP"), "🔌")]:
+                    values = []
+                    for key in keys:
+                        value = net.get(key)
+                        mark = "✓" if value is True else "✕" if value is False else "?"
+                        values.append(key + " " + paint(mark, "32" if value else "33"))
+                    print("  " + symbol + "  " + "   ".join(values))
+                mapping = net.get("MappingVariesByDestIP")
+                detail = "varies" if mapping else "stable" if mapping is False else "?"
+                print(f"  🧭  NAT {detail}   DERP {net.get('PreferredDERP') or '—'}")
             else:
                 print(verdict)
-            if args.verbose and not terminal():
-                print(target, addr, "·", "  ".join(f"{k}={v}" for k, v in report["network"].items()))
-        if args.fix and route != "direct" and (report["fixable"] or args.force):
-            if terminal():
-                heading("🔧", tr("连接修复", "Repair"), target)
-            for stage in repair(cli, addr, args):
-                route, label = measure(stage)
-                if route == "direct":
-                    break
 
     if args.json:
         report.update(seconds=round(time.monotonic() - started, 2), stage="check")
@@ -677,7 +604,7 @@ def main(argv=None):
     try:
         return execute(args)
     except (Error, EOFError) as exc:
-        message = str(exc) or tr("已取消", "Cancelled")
+        message = str(exc) or "Cancelled"
         if args.json:
             print(json.dumps(dict(target=args.target, ok=False, error=message), ensure_ascii=False))
         else:
