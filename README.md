@@ -31,7 +31,7 @@ Edit `~/.zshenv`; keep secrets in `~/.config/zsh/secrets.zsh`.
 
 ## Tailscale
 
-[tsd](tsd/README.md) is a standalone Python 3.9+ CLI for testing Tailscale
+[bin/tsd](bin/tsd) is a standalone Python 3.9+ CLI for testing Tailscale
 direct connections. Run `tsd` to choose a peer, `tsd laptop` to probe once,
 or `tsd laptop --watch` to keep monitoring. Run `TSD_LANG=en tsd --help`
 for all options in English.
