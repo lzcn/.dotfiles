@@ -35,3 +35,14 @@ Edit `~/.zshenv`; keep secrets in `~/.config/zsh/secrets.zsh`.
 direct connections. Run `tsd` to choose a peer, `tsd laptop` to probe once,
 or `tsd laptop --watch` to keep monitoring. Run `TSD_LANG=en tsd --help`
 for all options in English.
+
+[bin/tsd-prime](bin/tsd-prime) triggers direct-path discovery without changing
+any network configuration. It primes all online peers that are not already
+direct, or accepts peer names and `TSD_PRIME_TARGETS`. Set preferred peers in
+`~/.config/tsd/prime-targets` (one per line). On macOS the optional
+`launchd/io.github.lzcn.tsd-prime.plist` agent runs it after network changes:
+
+```bash
+ln -sfn ~/.dotfiles/launchd/io.github.lzcn.tsd-prime.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.lzcn.tsd-prime.plist
+```
