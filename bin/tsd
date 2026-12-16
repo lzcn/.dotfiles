@@ -98,6 +98,157 @@ def probe(cli, addr, verify=True):
     return route, round(sum(samples) / len(samples), 3) if samples else None, via
 
 
+REPAIR_CONFIG = "~/.config/tsd/repair.json"
+_last_repair = 0.0
+
+
+def default_route():
+    if sys.platform == "darwin":
+        code, out, _ = run(["route", "-n", "get", "default"], 3)
+        if code:
+            return {}
+        info = {}
+        for line in out.splitlines():
+            key, sep, value = line.partition(":")
+            if sep and key.strip() in ("gateway", "interface"):
+                info[key.strip()] = value.strip()
+        return info
+    code, out, _ = run(["ip", "route", "show", "default"], 3)
+    if code:
+        return {}
+    words = out.split()
+    info = {}
+    for index, word in enumerate(words[:-1]):
+        if word == "via":
+            info["gateway"] = words[index + 1]
+        elif word == "dev":
+            info["interface"] = words[index + 1]
+    return info
+
+
+def load_repair_steps():
+    path = os.path.expanduser(os.getenv("TSD_REPAIR_FILE", REPAIR_CONFIG))
+    try:
+        with open(path, encoding="utf-8") as stream:
+            data = json.load(stream)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        print(f"tsd: cannot read repair config {path}: {exc}", file=sys.stderr)
+        return []
+    steps = data.get("steps") if isinstance(data, dict) else data
+    if not isinstance(steps, list):
+        return []
+    return [step for step in steps if isinstance(step, dict)]
+
+
+def step_matches(step, route, target=None):
+    match = step.get("match")
+    if not isinstance(match, dict):
+        match = {key: step[key] for key in ("interface", "gateway") if key in step}
+    for key in ("interface", "gateway"):
+        expected = match.get(key)
+        if expected and route.get(key) != str(expected):
+            return False
+    targets = step.get("targets")
+    if targets:
+        if isinstance(targets, str):
+            targets = [targets]
+        if not target or str(target).casefold() not in {
+                str(item).casefold() for item in targets}:
+            return False
+    return True
+
+
+def ssh_base(step):
+    value = step.get("ssh")
+    if isinstance(value, list):
+        return [str(part) for part in value]
+    if isinstance(value, str) and value:
+        return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4",
+                "-o", "LogLevel=ERROR", value]
+    return None
+
+
+def local_command(value):
+    if isinstance(value, list):
+        return [str(part) for part in value]
+    if isinstance(value, str):
+        return ["/bin/sh", "-c", value]
+    return None
+
+
+def run_repair_step(step):
+    try:
+        timeout = float(step.get("timeout", 12))
+    except (TypeError, ValueError):
+        timeout = 12
+    remote = ssh_base(step)
+    check = step.get("check")
+    if remote:
+        fix = step.get("fix")
+        if not fix:
+            return False, "missing fix"
+        if check:
+            code, out, err = run(remote + [str(check)], timeout)
+            if code == 0:
+                return True, "ok"
+            if code == 255:
+                return False, err or out or "ssh failed"
+        code, out, err = run(remote + [str(fix)], timeout)
+        if code:
+            return False, err or out or f"exit {code}"
+        if check:
+            code, _, _ = run(remote + [str(check)], timeout)
+            if code:
+                return False, "verification failed"
+        return True, "fixed"
+    fix = step.get("local") if "local" in step else step.get("fix")
+    fix_command = local_command(fix)
+    if not fix_command:
+        return False, "missing ssh or local command"
+    check_command = local_command(check)
+    if check_command:
+        code, _, _ = run(check_command, timeout)
+        if code == 0:
+            return True, "ok"
+    code, out, err = run(fix_command, timeout)
+    if code:
+        return False, err or out or f"exit {code}"
+    if check_command:
+        code, _, _ = run(check_command, timeout)
+        if code:
+            return False, "verification failed"
+    return True, "fixed"
+
+
+def apply_repairs(target=None):
+    route = default_route()
+    for step in load_repair_steps():
+        if step_matches(step, route, target):
+            run_repair_step(step)
+
+
+def probe_with_repair(cli, addr, verify=True, target=None, allow_repair=True):
+    route, ms, via = probe(cli, addr, verify=verify)
+    if route == "direct" or not allow_repair:
+        return route, ms, via
+    global _last_repair
+    now = time.monotonic()
+    if now - _last_repair < 12:
+        return route, ms, via
+    _last_repair = now
+    apply_repairs(target)
+    for delay in (0.4, 0.8):
+        for action in ("rebind", "restun"):
+            run([cli, "debug", action], 4)
+        time.sleep(delay)
+        route, ms, via = probe(cli, addr, verify=verify)
+        if route == "direct":
+            break
+    return route, ms, via
+
+
 def peer_name(peer):
     return (peer.get("DNSName") or "").split(".")[0] or peer.get("HostName") or "?"
 
@@ -572,6 +723,7 @@ def dashboard(cli, args):
         nonlocal busy, label
         if busy:
             return
+        target = None
         if refresh:
             label = "Loading peers"
         else:
@@ -586,6 +738,7 @@ def dashboard(cli, args):
                 ipaddress.ip_address(addr)
             except ValueError:
                 raise Error("Invalid peer IP")
+            target = peer_name(peer)
             label = "Probing"
 
         def task():
@@ -596,7 +749,7 @@ def dashboard(cli, args):
                         raise Error("Tailscale is not connected")
                     replies.put(("status", status))
                 else:
-                    replies.put(("probe", probe(cli, addr)))
+                    replies.put(("probe", probe_with_repair(cli, addr, target=target)))
             except Exception as exc:
                 replies.put(("refresh_error" if refresh else "error", str(exc)))
 
@@ -744,7 +897,8 @@ def execute(args):
     def measure(label):
         with animation(animate, source, target, label, icon):
             verify = args.check or args.json or args.watch
-            route, ms, via = probe(cli, addr, verify=verify)
+            route, ms, via = probe_with_repair(
+                cli, addr, verify=verify, target=target, allow_repair=not args.json)
         result = route + (f" {ms:g} ms" if ms is not None else "")
         report.update(final_route=route, latency_ms=ms, ok=route == "direct")
         if via:
