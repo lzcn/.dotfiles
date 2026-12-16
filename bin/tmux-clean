@@ -28,6 +28,19 @@ def show_candidates(candidates):
         print(f'  {name:<{width}}  {styled(reason, color)}')
 
 
+def show_remaining():
+    result = subprocess.run(['tmux', 'list-sessions'],
+                            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode:
+        if 'no server running' in result.stderr or 'No such file or directory' in result.stderr:
+            print(styled('  No sessions remain.', '2'))
+            return
+        raise CommandError(result.stderr.strip())
+    print(styled('\n  Remaining sessions:', '2'))
+    for line in result.stdout.splitlines():
+        print(f'  {line}')
+
+
 @dataclass(frozen=True)
 class Process:
     parent: int
@@ -150,7 +163,9 @@ def main():
         elif args.verbose:
             print(styled(f'  · Kept {name} · {reason}', '2'))
     if not candidates:
-        print('  No idle detached sessions.'); return 0
+        print('  No idle detached sessions.')
+        show_remaining()
+        return 0
     show_candidates(candidates)
     if args.dry_run:
         print('\n  Preview only; nothing deleted.'); return 0
@@ -190,6 +205,7 @@ def main():
     if errors:
         summary.append(f'{errors} failed')
     print(styled('\n  ' + ('✗ ' if errors else '✓ ') + ' · '.join(summary), '31' if errors else '32'))
+    show_remaining()
     return int(bool(errors))
 
 

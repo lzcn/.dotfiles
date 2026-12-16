@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Show all GPUs, refreshing every INTERVAL seconds (default: 0.5).
+set -euo pipefail
+
+usage() {
+  printf 'Usage: gpu [INTERVAL]\n\n'
+  printf 'Runs: gpustat -a -i INTERVAL\n'
+}
+
+case ${1:-} in
+  -h|--help)
+    usage
+    exit 0
+    ;;
+esac
+
+if [[ $# -gt 1 ]]; then
+  usage >&2
+  exit 2
+fi
+
+if ! command -v gpustat >/dev/null 2>&1; then
+  printf 'error: gpustat is required (pipx install gpustat)\n' >&2
+  exit 1
+fi
+
+exec gpustat -a -i "${1:-0.5}"
