@@ -32,11 +32,19 @@ Edit `~/.zshenv`; keep secrets in `~/.config/zsh/secrets.zsh`.
 ## Tailscale
 
 [bin/tsd](bin/tsd) is a standalone Python 3.9+ CLI for testing Tailscale
-direct connections. Run `tsd` to choose a peer, `tsd laptop` to probe once,
-or `tsd laptop --watch` to keep monitoring. Run `TSD_LANG=en tsd --help`
-for all options in English.
+direct connections. Run `tsd` for the dashboard or `tsd laptop` to try a
+direct path and exit. Use a peer name, MagicDNS name or Tailscale IP.
+Add `-w` to watch, `-c` for read-only diagnostics or `-j` for JSON.
+With no peer, `tsd -j` lists peers. Nothing runs in the background.
 
-When a probe is relayed, `tsd` automatically runs matching repair steps from
+The longer flags `--watch`, `--check`, `--json`, `--list`, `--version` and
+`--maintain` remain available. `tsd laptop --maintain` checks once
+and only runs steps with `"maintenance": true` and explicit matching `targets`
+after repeated relay replies. It skips offline, direct and unresponsive peers.
+This mode never calls rebind or restun itself. Only opt in trusted, non-disruptive
+commands such as renewing an existing UDP mapping.
+
+On relay, a normal probe tries opted-in renewals first. If needed it runs other matching steps from
 `~/.config/tsd/repair.json` (`TSD_REPAIR_FILE` overrides the path), resets
 Tailscale discovery, and retries. Steps are generic: match the current default
 route and/or target peer, then run an SSH check/fix pair or a local command:

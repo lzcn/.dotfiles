@@ -14,7 +14,7 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import datetime
 
-VERSION = "4.6.0"
+VERSION = "4.8.0"
 APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 SCALE = {"ns": 1e-6, "µs": 1e-3, "us": 1e-3, "ms": 1, "s": 1000}
 
@@ -222,13 +222,6 @@ def run_repair_step(step):
     return True, "fixed"
 
 
-def apply_repairs(target=None):
-    route = default_route()
-    for step in load_repair_steps():
-        if step_matches(step, route, target):
-            run_repair_step(step)
-
-
 def probe_with_repair(cli, addr, verify=True, target=None, allow_repair=True):
     route, ms, via = probe(cli, addr, verify=verify)
     if route == "direct" or not allow_repair:
@@ -238,7 +231,20 @@ def probe_with_repair(cli, addr, verify=True, target=None, allow_repair=True):
     if now - _last_repair < 12:
         return route, ms, via
     _last_repair = now
-    apply_repairs(target)
+    network = default_route()
+    steps = [step for step in load_repair_steps() if step_matches(step, network, target)]
+    renewals = [step for step in steps if step.get("maintenance") is True and step.get("targets")]
+    steps = [step for step in steps if step not in renewals]
+    if route == "relay" and renewals:
+        route, ms, via = maintain(cli, addr, target, (route, ms, via), renewals)
+        if route != "relay" or default_route() != network:
+            return route, ms, via
+    for step in steps:
+        run_repair_step(step)
+    if steps:
+        route, ms, via = probe(cli, addr, verify=verify)
+        if route == "direct":
+            return route, ms, via
     for delay in (0.4, 0.8):
         for action in ("rebind", "restun"):
             run([cli, "debug", action], 4)
@@ -247,6 +253,40 @@ def probe_with_repair(cli, addr, verify=True, target=None, allow_repair=True):
         if route == "direct":
             break
     return route, ms, via
+
+
+def maintain(cli, addr, target, result=None, steps=None):
+    """One bounded health check. Never reset sockets or run general repairs."""
+    if result is None:
+        result = probe(cli, addr, verify=False)
+    if result[0] != "relay":
+        return result
+    if steps is None:
+        route = default_route()
+        steps = [s for s in load_repair_steps()
+                 if s.get("maintenance") is True and s.get("targets")
+                 and step_matches(s, route, target)]
+    for step in steps:
+        time.sleep(2)
+        result = probe(cli, addr, verify=False)
+        if result[0] != "relay":
+            return result
+        status = read_json([cli, "status", "--json"])
+        peer, _ = find_peer((status.get("Peer") or {}).values(), addr)
+        if (status.get("BackendState") != "Running" or not peer.get("Online")
+                or peer.get("CurAddr") or peer_name(peer) != target
+                or not step_matches(step, default_route(), target)):
+            if peer.get("CurAddr") and peer.get("Online"):
+                return probe(cli, addr, verify=False)
+            raise Error("Network or peer changed, stopped repairs")
+        ok, message = run_repair_step(step)
+        if not ok:
+            print("tsd: maintenance failed: " + message[:200], file=sys.stderr)
+        time.sleep(1)
+        result = probe(cli, addr, verify=False)
+        if result[0] != "relay":
+            return result
+    return result
 
 
 def peer_name(peer):
@@ -544,15 +584,25 @@ def print_route(source, target, route, ms, via, peer, addr):
 
 def arguments(argv):
     parser = argparse.ArgumentParser(
-        prog="tsd", description="Probe a Tailscale path. Omit the target to choose a peer.")
-    parser.add_argument("--version", action="version", version="tsd " + VERSION)
-    parser.add_argument("target", nargs="?", help="Peer name, MagicDNS or IP")
+        prog="tsd", usage="tsd [peer] [-w | -c | -j]",
+        description="tsd          Choose a peer in the dashboard\n"
+                    "tsd <peer>   Try direct, repair if needed, then exit",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        add_help=False, allow_abbrev=False)
+    parser.add_argument("target", nargs="?", help=argparse.SUPPRESS)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--list", action="store_true", help="List peers")
-    mode.add_argument("--watch", action="store_true", help="Repeat until Ctrl-C")
-    mode.add_argument("--check", action="store_true", help="Run network diagnostics")
-    parser.add_argument("--json", action="store_true", help="Print JSON")
+    mode.add_argument("-w", "--watch", action="store_true", help="Watch a peer")
+    mode.add_argument("-c", "--check", action="store_true", help="Diagnose without repairs")
+    parser.add_argument("-j", "--json", action="store_true", help="JSON report or peer list")
+    parser.add_argument("-h", "--help", "--h", action="help", help=argparse.SUPPRESS)
+    parser.add_argument("--version", action="version", version="tsd " + VERSION, help=argparse.SUPPRESS)
+    mode.add_argument("--list", action="store_true", help=argparse.SUPPRESS)
+    mode.add_argument("--maintain", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.json and not args.target and not (args.watch or args.check or args.maintain):
+        args.list = True
+    if args.maintain and (not args.target or args.json):
+        parser.error("--maintain requires a peer and cannot use --json")
     if args.list and args.target:
         parser.error("--list takes no target")
     if args.json and args.watch:
@@ -894,11 +944,16 @@ def execute(args):
     except ValueError:
         raise Error("Invalid peer IP")
 
+    if args.maintain:
+        route, ms, via = maintain(cli, addr, target)
+        print_route(source, target, route, ms, via, peer, addr)
+        return 0 if route == "direct" else 2 if route == "unreachable" else 1
+
     def measure(label):
         with animation(animate, source, target, label, icon):
             verify = args.check or args.json or args.watch
             route, ms, via = probe_with_repair(
-                cli, addr, verify=verify, target=target, allow_repair=not args.json)
+                cli, addr, verify=verify, target=target, allow_repair=not (args.json or args.check))
         result = route + (f" {ms:g} ms" if ms is not None else "")
         report.update(final_route=route, latency_ms=ms, ok=route == "direct")
         if via:
