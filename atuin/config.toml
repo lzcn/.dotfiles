@@ -1,22 +1,64 @@
-# see https://docs.atuin.sh/configuration/config
+# See https://docs.atuin.sh/configuration/config/
 auto_sync = true
-filter_mode = "host"
-search_mode = "fuzzy"
-style = "compact"
 update_check = false
+
+# Start in the current git/jj repository, fall back to this host elsewhere.
+# Ctrl-R cycles: workspace -> host -> directory -> session -> global -> session-preload.
+filter_mode = "workspace"
+workspaces = true
+search_mode = "daemon-fuzzy"
+
+# Keep the existing safe behavior: Enter/Tab put the command on the prompt.
+# Set to true if Enter should execute the selected command immediately.
+enter_accept = false
+
+# Complete the next command after &&, ||, and | without replacing the line.
+command_chaining = true
+
+# Show full commands and context in the result list.
+show_preview = true
+max_preview_height = 4
+
+style = "compact"
 inline_height = 15
 invert = true
 
-# Keep optional AI, terminal proxy, and output capture disabled.
-ai.enabled = false
-daemon.enabled = false
-daemon.autostart = false
-pty_proxy.enabled = false
-output.enabled = false
-threads.capture = false
+[ui]
+columns = ["duration", "time", "exit", { type = "directory", width = 24 }, "command"]
+syntax_highlight = true
+
+[search]
+filters = ["workspace", "host", "directory", "session", "global", "session-preload"]
+shells = "auto"
+
+# Open search in a tmux popup instead of covering the pane.
+[tmux]
+enabled = true
+width = "85%"
+height = "70%"
+
+# The daemon is managed by `brew services` (homebrew.mxcl.atuin).
+[daemon]
+enabled = true
+autostart = false
+sync_frequency = "5m"
 
 [theme]
 name = "catppuccin-mocha"
 
 [sync]
-records = true
+mode = "full"
+
+# Keep optional AI, terminal proxy, and output capture disabled.
+[ai]
+enabled = false
+
+[threads]
+enabled = false
+capture_tools = false
+
+[pty_proxy]
+enabled = false
+
+[output]
+enabled = false
