@@ -3,28 +3,23 @@ auto_sync = true
 update_check = false
 
 # Start in the current git/jj repository, fall back to this host elsewhere.
-# Ctrl-R cycles: workspace -> host -> directory -> session -> global -> session-preload.
 filter_mode = "workspace"
 workspaces = true
-search_mode = "daemon-fuzzy"
+search_mode = "fuzzy"
 
-# Keep the existing safe behavior: Enter/Tab put the command on the prompt.
-# Set to true if Enter should execute the selected command immediately.
+# Keep Enter/Tab inserting for editing; set true to run on Enter.
 enter_accept = false
 
 # Complete the next command after &&, ||, and | without replacing the line.
 command_chaining = true
 
-# Show full commands and context in the result list.
-show_preview = true
-max_preview_height = 4
-
 style = "compact"
 inline_height = 15
 invert = true
+show_preview = true
 
 [ui]
-columns = ["duration", "time", "exit", { type = "directory", width = 24 }, "command"]
+columns = ["duration", "command"]
 syntax_highlight = true
 
 [search]
@@ -37,19 +32,17 @@ enabled = true
 width = "85%"
 height = "70%"
 
-# The daemon is managed by `brew services` (homebrew.mxcl.atuin).
-[daemon]
-enabled = true
-autostart = false
-sync_frequency = "5m"
-
 [theme]
 name = "catppuccin-mocha"
 
 [sync]
 mode = "full"
 
-# Keep optional AI, terminal proxy, and output capture disabled.
+# Keep optional services, AI, terminal proxy, and output capture disabled.
+[daemon]
+enabled = false
+autostart = false
+
 [ai]
 enabled = false
 
