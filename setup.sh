@@ -180,6 +180,15 @@ setup_kitty() {
   fi
 }
 
+setup_terminal() {
+  section "Terminal"
+  if [[ $(uname) == Darwin ]] && command_exists python3; then
+    python3 "$DOTFILES/terminal/apply.py" "$DOTFILES/terminal/Kitty Catppuccin Mocha.terminal"
+  else
+    info 'Terminal.app setup requires macOS'
+  fi
+}
+
 setup_swift() {
   section "Swift"
   local swift_file filename output
@@ -218,7 +227,7 @@ usage() {
   cat <<'HELP'
 Usage: setup.sh [--yes] [COMPONENT ...]
   (default)  Configure all components
-  COMPONENT  zsh, nvim, tmux, kitty, git, atuin, swift
+  COMPONENT  zsh, nvim, tmux, kitty, terminal, git, atuin, swift
   --yes, -y  Back up conflicting files without prompting
   --help, -h Show help
 HELP
@@ -229,13 +238,13 @@ for arg in "$@"; do
   case $arg in
     --yes|-y) ASSUME_YES=1 ;;
     --help|-h) usage; exit 0 ;;
-    atuin|git|tmux|kitty|swift|nvim|zsh) targets+=("$arg") ;;
+    atuin|git|tmux|kitty|terminal|swift|nvim|zsh) targets+=("$arg") ;;
     *) fail "Unknown component or option: $arg"; usage >&2; exit 2 ;;
   esac
 done
 
 if [[ ${#targets[@]} -eq 0 ]]; then
-  targets=(atuin git tmux kitty swift nvim zsh)
+  targets=(atuin git tmux kitty terminal swift nvim zsh)
 fi
 
 # A fresh installation may not have loaded .zshenv yet.

@@ -83,24 +83,25 @@ tmux_conf_24b_colour=auto
 #   - tmux_conf_theme_synchronized
 tmux_conf_theme=enabled
 
-# Dracula palette: slightly softer accents with a transparent status bar.
+# Catppuccin Mocha palette matching Kitty and Terminal:
+# slightly softer accents with a transparent status bar.
 tmux_conf_theme_colour_1="default"
-tmux_conf_theme_colour_2="#5c5470"
-tmux_conf_theme_colour_3="#f8f8f2"
-tmux_conf_theme_colour_4="#49b6c3"
-tmux_conf_theme_colour_5="#c9b95c"
-tmux_conf_theme_colour_6="#6cbd7a"
-tmux_conf_theme_colour_7="#f8f8f2"
+tmux_conf_theme_colour_2="#45475a"
+tmux_conf_theme_colour_3="#cdd6f4"
+tmux_conf_theme_colour_4="#89b4fa"
+tmux_conf_theme_colour_5="#f9e2af"
+tmux_conf_theme_colour_6="#a6e3a1"
+tmux_conf_theme_colour_7="#cdd6f4"
 tmux_conf_theme_colour_8="default"
-tmux_conf_theme_colour_9="#c9b95c"
-tmux_conf_theme_colour_10="#c68b5e"
-tmux_conf_theme_colour_11="#6cbd7a"
-tmux_conf_theme_colour_12="#49b6c3"
-tmux_conf_theme_colour_13="#f8f8f2"
+tmux_conf_theme_colour_9="#f9e2af"
+tmux_conf_theme_colour_10="#fab387"
+tmux_conf_theme_colour_11="#a6e3a1"
+tmux_conf_theme_colour_12="#94e2d5"
+tmux_conf_theme_colour_13="#cdd6f4"
 tmux_conf_theme_colour_14="default"
 tmux_conf_theme_colour_15="default"
-tmux_conf_theme_colour_16="#d1345a"
-tmux_conf_theme_colour_17="#f8f8f2"
+tmux_conf_theme_colour_16="#f38ba8"
+tmux_conf_theme_colour_17="#cdd6f4"
 
 # window style
 tmux_conf_theme_window_fg="default"
@@ -131,7 +132,7 @@ tmux_conf_theme_pane_indicator="$tmux_conf_theme_colour_3"
 tmux_conf_theme_pane_active_indicator="$tmux_conf_theme_colour_4"
 
 # status line style
-tmux_conf_theme_message_fg="#282a36"
+tmux_conf_theme_message_fg="#1e1e2e"
 tmux_conf_theme_message_bg="$tmux_conf_theme_colour_5"
 tmux_conf_theme_message_attr="bold"
 
@@ -141,7 +142,7 @@ tmux_conf_theme_message_command_bg="$tmux_conf_theme_colour_1"
 tmux_conf_theme_message_command_attr="bold"
 
 # window modes style
-tmux_conf_theme_mode_fg="#282a36"
+tmux_conf_theme_mode_fg="#1e1e2e"
 tmux_conf_theme_mode_bg="$tmux_conf_theme_colour_5"
 tmux_conf_theme_mode_attr="bold"
 
@@ -191,7 +192,7 @@ tmux_conf_theme_window_status_format="  #I #W  "
 #     - #{username}
 #     - #{username_ssh}
 # Use colour to show focus while keeping the same label and spacing.
-tmux_conf_theme_window_status_current_fg="#282a36"
+tmux_conf_theme_window_status_current_fg="#1e1e2e"
 tmux_conf_theme_window_status_current_bg="$tmux_conf_theme_colour_4"
 tmux_conf_theme_window_status_current_attr="bold"
 tmux_conf_theme_window_status_current_format="$tmux_conf_theme_window_status_format"
@@ -306,8 +307,7 @@ tmux_conf_battery_bar_length="auto"
 #   - "colour_full_fg,colour_empty_fg,colour_bg"
 #   - gradient(colour_fg_1,colour_fg_2,...,colour_fg_n)
 tmux_conf_battery_bar_palette="gradient"
-tmux_conf_battery_bar_palette="#d70000,#e4e4e4,#000000"   # red, white, black
-tmux_conf_battery_bar_palette="gradient(#00afff,#47a2ff,#7c91ff,#ac7afb,#d65be2,#e163df,#eb6cdd,#f475db,#ec9ff1,#eac3fe,#efe2ff,#ffffff)"
+tmux_conf_battery_bar_palette="gradient(#f38ba8,#fab387,#f9e2af,#a6e3a1,#94e2d5,#89b4fa,#cba6f7)"
 
 # battery hbar palette, possible values are:
 #   - gradient (default)
@@ -315,8 +315,7 @@ tmux_conf_battery_bar_palette="gradient(#00afff,#47a2ff,#7c91ff,#ac7afb,#d65be2,
 #   - "colour_low,colour_half,colour_full"
 #   - gradient(colour_fg_1,colour_fg_2,...,colour_fg_n)
 tmux_conf_battery_hbar_palette="gradient"
-tmux_conf_battery_hbar_palette="#d70000,#ff5f00,#5fff00"  # red, orange, green
-tmux_conf_battery_hbar_palette="gradient(#00afff,#47a2ff,#7c91ff,#ac7afb,#d65be2,#e163df,#eb6cdd,#f475db,#ec9ff1,#eac3fe,#efe2ff,#ffffff)"
+tmux_conf_battery_hbar_palette="gradient(#f38ba8,#f9e2af,#a6e3a1)"
 
 # battery vbar palette, possible values are:
 #   - gradient (default)
@@ -324,8 +323,7 @@ tmux_conf_battery_hbar_palette="gradient(#00afff,#47a2ff,#7c91ff,#ac7afb,#d65be2
 #   - "colour_low,colour_half,colour_full"
 #   - gradient(colour_fg_1,colour_fg_2,...,colour_fg_n)
 tmux_conf_battery_vbar_palette="gradient"
-tmux_conf_battery_vbar_palette="#d70000,#ff5f00,#5fff00"  # red, orange, green
-tmux_conf_battery_vbar_palette="gradient(#00afff,#47a2ff,#7c91ff,#ac7afb,#d65be2,#e163df,#eb6cdd,#f475db,#ec9ff1,#eac3fe,#efe2ff,#ffffff)"
+tmux_conf_battery_vbar_palette="gradient(#f38ba8,#f9e2af,#a6e3a1)"
 
 # symbols used to indicate whether battery is charging or discharging
 tmux_conf_battery_status_charging=""       # nf-fa-bolt
@@ -369,7 +367,7 @@ tmux_conf_urlscan_options="--compact --dedupe"
 setw -g window-status-format "  #I #W  " #!important
 setw -g window-status-current-format "  #I #W  " #!important
 # A subdued divider separates neighbouring tabs without changing their width.
-setw -g window-status-separator "#[fg=#5c5470,bg=default,none]│#[default]" #!important
+setw -g window-status-separator "#[fg=#45475a,bg=default,none]│#[default]" #!important
 
 # true color support
 set -ga terminal-overrides ",xterm-256color*:Tc"

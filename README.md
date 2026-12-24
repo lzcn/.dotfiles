@@ -1,6 +1,6 @@
 # Personal Dotfiles
 
-macOS and Linux dotfiles for Zsh, tmux, Kitty, and Neovim.
+macOS and Linux dotfiles for Zsh, tmux, Kitty, Terminal, and Neovim. Terminal styling uses the shared Catppuccin Mocha palette.
 
 ## Install
 
