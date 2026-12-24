@@ -11,12 +11,12 @@ if [[ -t 1 && -z ${NO_COLOR:-} && ${TERM:-} != dumb ]]; then
     C_BLUE=$'\033[34m' C_MAGENTA=$'\033[35m' C_CYAN=$'\033[36m'
 fi
 
-hrule() { printf '%s────────────────────────────────────────%s\n' "$C_DIM" "$C_RESET"; }
-ok()    { printf '%s  ✓%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
-warn()  { printf '%s  !%s %s\n' "$C_YELLOW" "$C_RESET" "$*"; }
-fail()  { printf '%s  ✗%s %s\n' "$C_RED" "$C_RESET" "$*" >&2; }
-info()  { printf '%s  ·%s %s\n' "$C_DIM" "$C_RESET" "$*"; }
+hrule() { printf '%s----------------------------------------%s\n' "$C_DIM" "$C_RESET"; }
+ok()    { printf '%s  OK%s %s\n' "$C_GREEN" "$C_RESET" "$*"; }
+warn()  { printf '%s  WARN%s %s\n' "$C_YELLOW" "$C_RESET" "$*"; }
+fail()  { printf '%s  ERROR%s %s\n' "$C_RED" "$C_RESET" "$*" >&2; }
+info()  { printf '%s  -%s %s\n' "$C_DIM" "$C_RESET" "$*"; }
 die()   { fail "$*"; exit 1; }
 banner()  { printf '\n%s%s%s\n' "$C_BOLD" "$1" "$C_RESET"; hrule; }
-section() { printf '\n%s› %s%s\n' "$C_CYAN" "$1" "$C_RESET"; }
-finish()  { printf '\n'; ok "$1 · ${SECONDS}s"; }
+section() { printf '\n%s> %s%s\n' "$C_CYAN" "$1" "$C_RESET"; }
+finish()  { printf '\n'; ok "$1 (${SECONDS}s)"; }

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # This file can run on its own to bootstrap a machine, before cloning the repo.
-info() { printf '  · %s\n' "$*"; }
-die() { printf '  ✗ %s\n' "$*" >&2; exit 1; }
+info() { printf '  - %s\n' "$*"; }
+die() { printf '  ERROR %s\n' "$*" >&2; exit 1; }
 command_exists() { command -v "$1" >/dev/null 2>&1; }
 
 activate_homebrew() {
@@ -31,7 +31,7 @@ install_homebrew() {
 
 bootstrap() {
   local destination=${DOTFILES_DIR:-$HOME/.dotfiles}
-  printf '\nDotfiles · bootstrap\n\n'
+  printf '\nDotfiles bootstrap\n\n'
   case $(uname -s) in
     Linux)
       command_exists apt-get || die "Bootstrap supports Ubuntu and macOS"
@@ -94,7 +94,7 @@ install_zinit() {
   ok "Zinit ready"
 }
 
-banner "Dotfiles · dependencies"
+banner "Dotfiles dependencies"
 install_homebrew
 install_packages
 install_zinit

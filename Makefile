@@ -22,7 +22,7 @@ update: ## Update repos, Homebrew, and Zinit plugins (not Neovim)
 	@./bin/dots-update
 
 check: ## Check shell syntax, lint, and configuration
-	@printf '\n› Configuration checks\n'
+	@printf '\n> Configuration checks\n'
 	@bash -n install.sh
 	@bash -n setup.sh
 	@for file in bin/*; do \
@@ -38,4 +38,4 @@ check: ## Check shell syntax, lint, and configuration
 	@if command -v brew >/dev/null; then HOMEBREW_NO_AUTO_UPDATE=1 brew bundle list --file Brewfile >/dev/null; fi
 	@if command -v markdownlint >/dev/null; then markdownlint README.md; fi
 
-	@printf '  ✓ Configuration checks passed\n'
+	@printf '  OK Configuration checks passed\n'

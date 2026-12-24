@@ -101,7 +101,7 @@ main() {
       set_git_proxy ''
       ;;
   esac
-  banner "Dotfiles · update"
+  banner "Dotfiles update"
   info "Targets: ${(j:, :)targets}"
   [[ $proxy_mode != --proxy ]] || info "Proxy: $http_proxy"
   local target repo label
@@ -168,7 +168,7 @@ run_update() {
   case $result in
     0)
       (( successes += 1 ))
-      (( dry_run )) || ok "$label · $(( SECONDS - started ))s"
+      (( dry_run )) || ok "$label ($(( SECONDS - started ))s)"
       ;;
     3)
       (( skipped += 1 ))

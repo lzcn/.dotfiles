@@ -247,7 +247,7 @@ for brew_prefix in "${HOMEBREW_PREFIX:-}" /opt/homebrew /home/linuxbrew/.linuxbr
 done
 unset brew_prefix
 
-banner "Dotfiles · setup"
+banner "Dotfiles setup"
 for target in "${targets[@]}"; do
   "setup_$target"
 done

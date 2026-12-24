@@ -152,8 +152,8 @@ def main():
     args = parser.parse_args()
     require_command('tmux')
     require_command('ps')
-    print(styled('\nTmux · cleanup', '1'))
-    print(styled('─' * 40, '2'))
+    print(styled('\nTmux cleanup', '1'))
+    print(styled('-' * 40, '2'))
     # No server is an ordinary no-op; other tmux errors remain errors.
     sessions = list_sessions('#{session_id}\t#{session_name}')
     if sessions is None:
@@ -167,7 +167,7 @@ def main():
         if idle:
             candidates.append((session_id, name, reason))
         elif args.verbose:
-            print(styled(f'  · Kept {name} · {reason}', '2'))
+            print(styled(f'  - Kept {name}: {reason}', '2'))
     if not candidates:
         print('  No idle detached sessions.')
         show_remaining()
@@ -194,15 +194,15 @@ def main():
             # Attachment and panes are still re-read for every session.
             idle, reason = session_idle(session_id, processes, children, shells)
             if not idle:
-                print(styled(f'  ! Kept {name} · {reason}', '33'))
+                print(styled(f'  ! Kept {name}: {reason}', '33'))
                 kept += 1
                 continue
             capture(['tmux', 'kill-session', '-t', session_id])
             deleted += 1
             if args.verbose:
-                print(styled(f'  ✓ Deleted {name}', '32'))
+                print(styled(f'  OK Deleted {name}', '32'))
         except CommandError as error:
-            print(styled(f'  ✗ {name} · {error}', '31', file=sys.stderr), file=sys.stderr)
+            print(styled(f'  ERROR {name}: {error}', '31', file=sys.stderr), file=sys.stderr)
             errors += 1
     noun = 'session' if deleted == 1 else 'sessions'
     summary = [f'Deleted {deleted} {noun}']
@@ -210,7 +210,7 @@ def main():
         summary.append(f'{kept} kept')
     if errors:
         summary.append(f'{errors} failed')
-    print(styled('\n  ' + ('✗ ' if errors else '✓ ') + ' · '.join(summary), '31' if errors else '32'))
+    print(styled('\n  ' + ('ERROR: ' if errors else 'OK: ') + '; '.join(summary), '31' if errors else '32'))
     show_remaining()
     return int(bool(errors))
 
