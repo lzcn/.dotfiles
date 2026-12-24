@@ -1,9 +1,9 @@
 """Shared CLI boundary for Python utilities (Python 3.9+, standard library only)."""
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 
 class CommandError(Exception):
@@ -16,7 +16,7 @@ def require_command(name):
 
 
 def capture(args, *, env=None):
-    result = subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    result = subprocess.run(args, capture_output=True, check=False, text=True, env=env)
     if result.returncode:
         raise CommandError(result.stderr.strip() or f"{args[0]} exited {result.returncode}")
     return result.stdout

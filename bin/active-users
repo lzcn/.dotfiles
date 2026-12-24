@@ -2,10 +2,10 @@
 """Rank recorded logins by completed session duration in a wtmp file."""
 import argparse
 import os
-from dataclasses import dataclass
 import platform
 import re
 import sys
+from dataclasses import dataclass
 
 from lib import capture, cli, readable_file, require_command
 

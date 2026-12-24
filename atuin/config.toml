@@ -2,8 +2,8 @@
 auto_sync = true
 update_check = false
 
-# Start in the current git/jj repository, fall back to this host elsewhere.
-filter_mode = "workspace"
+# Default to this machine's history; workspace remains available as a filter.
+filter_mode = "host"
 workspaces = true
 search_mode = "fuzzy"
 

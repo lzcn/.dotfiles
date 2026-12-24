@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Summarize failed SSH password logins; failures alone do not prove intrusion."""
 import argparse
-from dataclasses import dataclass
 import ipaddress
 import re
 import sys
+from dataclasses import dataclass
 
 from lib import cli, readable_file
 
@@ -21,14 +21,19 @@ class Attempts:
 
 def summarize(lines):
     records = {}
+    addresses = {}
     for line in lines:
         match = FAILED.search(line)
         if not match:
             continue
         user, address = match.groups()
-        try:
-            address = str(ipaddress.ip_address(address))
-        except ValueError:
+        if address not in addresses:
+            try:
+                addresses[address] = str(ipaddress.ip_address(address))
+            except ValueError:
+                addresses[address] = None
+        address = addresses[address]
+        if address is None:
             continue
         timestamp = TIMESTAMP.match(line)
         time = timestamp.group() if timestamp else 'unknown'

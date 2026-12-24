@@ -7,7 +7,7 @@ fi
 # --- Environment ---
 
 export LANG="${LANG:-en_US.UTF-8}"
-[[ ${LC_CTYPE:-} != UTF-8 ]] || export LC_CTYPE="${LANG:-en_US.UTF-8}"
+[[ ${LC_CTYPE:-} == UTF-8 ]] || export LC_CTYPE="${LANG:-en_US.UTF-8}"
 [[ -d "$HOME/.opencode/bin" ]] && path=("$HOME/.opencode/bin" $path)
 
 # --- Zinit ---
@@ -40,8 +40,9 @@ setopt hist_verify share_history
 # --- Completion ---
 
 # Native completion is ready before aliases and deferred plugins.
+# -C reuses the cached dump; delete ~/.zcompdump* to pick up new completions.
 autoload -Uz compinit
-compinit -i
+compinit -i -C
 autoload -Uz _zinit
 _comps[zinit]=_zinit
 zstyle ':completion:*' completer _complete
@@ -160,9 +161,10 @@ proxy() {
   fi
   case $action in
     on)
-      export http_proxy="http://${PROXY_HOST:-127.0.0.1}:${PROXY_HTTP_PORT:-7890}"
+      local host=${PROXY_HOST:-127.0.0.1} port=${PROXY_HTTP_PORT:-7890}
+      export http_proxy="http://$host:$port"
       export https_proxy=$http_proxy
-      export all_proxy="socks5://${PROXY_HOST:-127.0.0.1}:${PROXY_SOCKS_PORT:-${PROXY_HTTP_PORT:-7890}}"
+      export all_proxy="socks5://$host:${PROXY_SOCKS_PORT:-$port}"
       export HTTP_PROXY=$http_proxy HTTPS_PROXY=$https_proxy ALL_PROXY=$all_proxy
       export no_proxy="${NO_PROXY:-localhost,127.0.0.1,::1}"
       export NO_PROXY=$no_proxy

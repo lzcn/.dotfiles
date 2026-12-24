@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Clean detached tmux sessions when all panes are idle shells or dead."""
 import argparse
-from dataclasses import dataclass
 import os
-from pathlib import Path
 import subprocess
 import sys
+from dataclasses import dataclass
+from pathlib import Path
 
 from lib import CommandError, capture, cli, require_command
 
@@ -28,16 +28,25 @@ def show_candidates(candidates):
         print(f'  {name:<{width}}  {styled(reason, color)}')
 
 
-def show_remaining():
-    result = subprocess.run(['tmux', 'list-sessions'],
-                            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+def list_sessions(format_string=None):
+    command = ['tmux', 'list-sessions']
+    if format_string:
+        command += ['-F', format_string]
+    result = subprocess.run(command, capture_output=True, check=False, text=True)
     if result.returncode:
         if 'no server running' in result.stderr or 'No such file or directory' in result.stderr:
-            print(styled('  No sessions remain.', '2'))
-            return
+            return None
         raise CommandError(result.stderr.strip())
+    return result.stdout
+
+
+def show_remaining():
+    sessions = list_sessions()
+    if sessions is None:
+        print(styled('  No sessions remain.', '2'))
+        return
     print(styled('\n  Remaining sessions:', '2'))
-    for line in result.stdout.splitlines():
+    for line in sessions.splitlines():
         print(f'  {line}')
 
 
@@ -146,16 +155,13 @@ def main():
     print(styled('\nTmux · cleanup', '1'))
     print(styled('─' * 40, '2'))
     # No server is an ordinary no-op; other tmux errors remain errors.
-    result = subprocess.run(['tmux', 'list-sessions', '-F', '#{session_id}\t#{session_name}'],
-                            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if result.returncode:
-        if 'no server running' in result.stderr or 'No such file or directory' in result.stderr:
-            print('  No tmux sessions.'); return 0
-        raise CommandError(result.stderr.strip())
+    sessions = list_sessions('#{session_id}\t#{session_name}')
+    if sessions is None:
+        print('  No tmux sessions.'); return 0
     processes, shells = process_snapshot(), shell_names()
     children = child_index(processes)
     candidates = []
-    for line in result.stdout.splitlines():
+    for line in sessions.splitlines():
         session_id, name = line.split('\t', 1)
         idle, reason = session_idle(session_id, processes, children, shells)
         if idle:

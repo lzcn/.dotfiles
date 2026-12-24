@@ -128,6 +128,11 @@ setup_zshenv() {
     printf '%s\n' "$end_marker"
   } >>"$tmp"
 
+  if [[ -f $zshenv ]] && cmp -s "$tmp" "$zshenv"; then
+    rm -f -- "$tmp"
+    info "$zshenv is up to date"
+    return 0
+  fi
   chmod 600 "$tmp"
   mv -f "$tmp" "$zshenv"
   info "Updated $zshenv"

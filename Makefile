@@ -30,7 +30,7 @@ check: ## Check shell syntax, lint, and configuration
 		if LC_ALL=C grep -Iq '^#!.*zsh' "$$file"; then zsh -n "$$file" || exit; \
 		elif LC_ALL=C grep -Iq '^#!.*bash' "$$file"; then bash -n "$$file" || exit; fi; \
 	done
-	@python3 -B -c 'import ast, pathlib; [ast.parse(p.read_text(), filename=str(p)) for p in pathlib.Path("bin").iterdir() if p.is_file() and (p.suffix == ".py" or p.read_bytes().startswith(b"#!/usr/bin/env python3"))]'
+	@python3 -B -c 'import ast, pathlib; [ast.parse(p.read_text(), filename=str(p)) for p in pathlib.Path("bin").iterdir() if p.is_file() and (p.suffix == ".py" or p.open("rb").read(32).startswith(b"#!/usr/bin/env python3"))]'
 	@zsh -n zsh/.zshrc
 	@zsh -n zsh/.p10k.zsh
 	@if command -v shellcheck >/dev/null; then shellcheck -x install.sh setup.sh bin/lib.sh; fi

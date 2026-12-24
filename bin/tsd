@@ -17,6 +17,12 @@ from datetime import datetime
 VERSION = "4.8.0"
 APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 SCALE = {"ns": 1e-6, "µs": 1e-3, "us": 1e-3, "ms": 1, "s": 1000}
+PONG_TIME = re.compile(r" in (\d+(?:\.\d+)?)(ns|µs|us|ms|s)\b")
+DEVICE_ICONS = {"android": "📱", "ios": "📱", "linux": "🐧", "windows": "💻",
+                "macos": "💻", "darwin": "💻", "tvos": "📺"}
+STATUS_COLORS = {"direct": "1;32", "relay": "1;33", "unstable": "1;33",
+                 "unreachable": "1;31", "offline": "2", "DERP": "1;33",
+                 "peer-relay": "1;33"}
 
 
 class Error(Exception):
@@ -25,7 +31,7 @@ class Error(Exception):
 
 def run(cmd, timeout=20):
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+        result = subprocess.run(cmd, check=False, capture_output=True, text=True, errors="replace",
                                 stdin=subprocess.DEVNULL, timeout=timeout,
                                 env=dict(os.environ, LC_ALL="C", LANG="C", TERM="dumb"))
         return result.returncode, result.stdout.strip(), result.stderr.strip()
@@ -65,7 +71,7 @@ def parse_pongs(output):
             except ValueError:
                 continue
             kind = "direct"
-        match = re.search(r" in (\d+(?:\.\d+)?)(ns|µs|us|ms|s)\b", line)
+        match = PONG_TIME.search(line)
         yield kind, float(match[1]) * SCALE[match[2]] if match else None, endpoint
 
 
@@ -305,8 +311,9 @@ def find_peer(peers, target):
         pass
     groups = [[], [], []]
     for peer in peers:
+        ips = addresses(peer)
         dns = (peer.get("DNSName") or "").casefold().rstrip(".")
-        if key in addresses(peer):
+        if key in ips:
             groups[0].append(peer)
         elif key and key in (dns, dns.split(".")[0]):
             groups[1].append(peer)
@@ -316,7 +323,8 @@ def find_peer(peers, target):
         if len(group) > 1:
             raise Error("Ambiguous name, use an IP")
         if group:
-            return group[0], key if key in addresses(group[0]) else next(iter(addresses(group[0])), None)
+            ips = addresses(group[0])
+            return group[0], key if key in ips else next(iter(ips), None)
     raise Error("Peer not found, run tsd --list")
 
 
@@ -331,9 +339,7 @@ def paint(text, code="1;36"):
 
 
 def device(peer):
-    system = (peer.get("OS") or "").lower()
-    return {"android": "📱", "ios": "📱", "linux": "🐧", "windows": "💻",
-            "macos": "💻", "darwin": "💻", "tvos": "📺"}.get(system, "💻")
+    return DEVICE_ICONS.get((peer.get("OS") or "").lower(), "💻")
 
 
 def local_icon():
@@ -353,8 +359,12 @@ def heading(title, detail=""):
     print(paint(title), paint(rule, "2"), paint(detail, "1"))
 
 
+def char_width(char):
+    return 2 if unicodedata.east_asian_width(char) in "WF" else 1
+
+
 def width(text):
-    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+    return sum(map(char_width, text))
 
 
 def shorten(text, limit):
@@ -363,16 +373,19 @@ def shorten(text, limit):
         return text
     if limit <= 3:
         return "." * max(0, limit)
-    while text and width(text) + 3 > limit:
-        text = text[:-1]
-    return text + "..."
+    kept = []
+    used = 0
+    for char in text:
+        size = char_width(char)
+        if used + size > limit - 3:
+            break
+        kept.append(char)
+        used += size
+    return "".join(kept) + "..."
 
 
 def status_color(label):
-    colors = {"direct": "1;32", "relay": "1;33", "unstable": "1;33",
-              "unreachable": "1;31", "offline": "2", "DERP": "1;33",
-              "peer-relay": "1;33"}
-    return colors.get(label.split()[0], "1;36")
+    return STATUS_COLORS.get(label.split()[0], "1;36")
 
 
 def parse_via(raw):
@@ -464,16 +477,20 @@ def shorten_middle(text, limit):
     budget = limit - 3
     left_budget = budget // 2
     right_budget = budget - left_budget
-    prefix = []
+    prefix, used = [], 0
     for char in text:
-        if width("".join(prefix) + char) > left_budget:
+        size = char_width(char)
+        if used + size > left_budget:
             break
         prefix.append(char)
-    suffix = []
+        used += size
+    suffix, used = [], 0
     for char in reversed(text):
-        if width("".join(suffix) + char) > right_budget:
+        size = char_width(char)
+        if used + size > right_budget:
             break
         suffix.append(char)
+        used += size
     suffix.reverse()
     left_text = "".join(prefix).rstrip(".")
     right_text = "".join(suffix).lstrip(".")
@@ -611,7 +628,8 @@ def arguments(argv):
 
 
 def choose(peers, args):
-    items = [dict(name=peer_name(p), online=bool(p.get("Online")), ips=addresses(p)) for p in peers]
+    items = [{"name": peer_name(p), "online": bool(p.get("Online")), "ips": addresses(p)}
+             for p in peers]
     if args.json:
         print(json.dumps(items, ensure_ascii=False))
         return None
@@ -933,8 +951,8 @@ def execute(args):
     source = (status.get("Self") or {}).get("HostName") or "local"
     target = peer_name(peer)
     icon = device(peer)
-    report = dict(target=args.target, peer=target, address=addr, started=timestamp,
-                  derp=peer.get("Relay") or None, peer_relay=peer.get("PeerRelay") or None)
+    report = {"target": args.target, "peer": target, "address": addr, "started": timestamp,
+              "derp": peer.get("Relay") or None, "peer_relay": peer.get("PeerRelay") or None}
     if not peer.get("Online"):
         raise Error("Peer offline: " + target)
     if not addr:
@@ -1016,7 +1034,7 @@ def main(argv=None):
     except (Error, EOFError) as exc:
         message = str(exc) or "Cancelled"
         if args.json:
-            print(json.dumps(dict(target=args.target, ok=False, error=message), ensure_ascii=False))
+            print(json.dumps({"target": args.target, "ok": False, "error": message}, ensure_ascii=False))
         else:
             print("tsd: " + message, file=sys.stderr)
         return 2

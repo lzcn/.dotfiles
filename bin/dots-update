@@ -302,7 +302,7 @@ update_repo() {
     return 3
   fi
   execute git -C "$repo" -c rebase.autoStash=false -c merge.autoStash=false pull --no-rebase --ff-only || return
-  execute git -C "$repo" submodule update --init --recursive
+  [[ ! -f "$repo/.gitmodules" ]] || execute git -C "$repo" submodule update --init --recursive
 }
 
 main "$@"
