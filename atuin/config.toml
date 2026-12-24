@@ -5,7 +5,14 @@ update_check = false
 # Default to this machine's history; workspace remains available as a filter.
 filter_mode = "host"
 workspaces = true
-search_mode = "fuzzy"
+
+# Match every space-separated word literally, in any order, newest first.
+# This is closer to zsh's multi-word history search; Ctrl-S still cycles modes.
+search_mode = "fulltext"
+
+# Leave Ctrl-R and Up arrow to zsh; .zshrc binds Atuin to Ctrl-X Ctrl-R.
+bind_ctrl_r = false
+bind_up_arrow = false
 
 # Keep Enter/Tab inserting for editing; set true to run on Enter.
 enter_accept = false

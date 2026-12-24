@@ -30,12 +30,12 @@ zle_highlight+=(paste:none)
 
 # --- History ---
 
+# Keep every command (including repeats) and append incrementally so parallel
+# shells, tmux, and kitty stay in sync. A leading space still hides a command.
 [[ -n ${HISTFILE:-} ]] || HISTFILE="$HOME/.zsh_history"
-(( HISTSIZE < 50000 )) && HISTSIZE=50000
-(( SAVEHIST < 50000 )) && SAVEHIST=50000
-setopt extended_history hist_expire_dups_first hist_find_no_dups
-setopt hist_ignore_dups hist_ignore_space hist_save_no_dups
-setopt hist_verify share_history
+(( HISTSIZE < 100000 )) && HISTSIZE=100000
+(( SAVEHIST < 100000 )) && SAVEHIST=100000
+setopt extended_history hist_ignore_space hist_verify share_history
 
 # --- Completion ---
 
@@ -105,10 +105,9 @@ fi
 Z_INIT_CONDA_ENV="${CONDA_DEFAULT_START_ENV:-base}"
 zinit light lzcn/zplugin-conda-init
 
-# Atuin: standard history integration; read current settings at startup.
+# Atuin: history hooks/widgets; key bindings are set below.
 if (( $+commands[atuin] )); then
   eval "$(atuin init zsh)"
-  bindkey -M vicmd '^R' atuin-search-vicmd
 fi
 
 # Direnv: project environment from .envrc; enable with `direnv allow`.
@@ -141,9 +140,19 @@ if [[ -r ${HOMEBREW_PREFIX:-}/opt/fzf/shell/key-bindings.zsh ]]; then
   FZF_CTRL_R_COMMAND= source "$HOMEBREW_PREFIX/opt/fzf/shell/key-bindings.zsh"
 fi
 
+# Ctrl-R: multi-word search; Up/Down: prefix search; Ctrl-X Ctrl-R: Atuin.
 for keymap in emacs viins vicmd; do
-  bindkey -M "$keymap" '^X^R' history-search-multi-word
+  bindkey -M "$keymap" '^R' history-search-multi-word
+  bindkey -M "$keymap" '^[[A' up-line-or-search
+  bindkey -M "$keymap" '^[[B' down-line-or-search
+  bindkey -M "$keymap" '^[OA' up-line-or-search
+  bindkey -M "$keymap" '^[OB' down-line-or-search
 done
+if (( $+commands[atuin] )); then
+  bindkey -M emacs '^X^R' atuin-search
+  bindkey -M viins '^X^R' atuin-search-viins
+  bindkey -M vicmd '^X^R' atuin-search-vicmd
+fi
 
 bindkey -M viins '^[p' up-line-or-search   # Alt+p for searching backward in history
 bindkey -M viins '^[n' down-line-or-search # Alt+n for searching forward in history
